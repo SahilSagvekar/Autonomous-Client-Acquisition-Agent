@@ -147,10 +147,10 @@ def dispatch(db,c,send=smtp_send,poll=sync_inbox):
         if latest and current_time-datetime.fromisoformat(latest)<timedelta(seconds=c.min_send_interval):
             return {'sent':0,'note':'Waiting for send interval','replies':replies}
         msg=db.execute("""SELECT m.* FROM messages m JOIN leads l ON l.id=m.lead_id JOIN campaigns c ON c.id=l.campaign_id
-            WHERE m.status='QUEUED' AND m.due_at<=? AND l.status IN ('APPROVED','ACTIVE') AND l.verified=1
+            WHERE m.status='QUEUED' AND COALESCE(NULLIF(m.scheduled_at,''),NULLIF(CASE WHEN m.step=0 THEN l.scheduled_at ELSE '' END,''),m.due_at)<=? AND l.status IN ('APPROVED','ACTIVE') AND l.verified=1
             AND c.status='ACTIVE' AND (c.scheduled_at='' OR c.scheduled_at<=strftime('%Y-%m-%dT%H:%M:%S+00:00','now'))
             AND NOT EXISTS(SELECT 1 FROM suppression s WHERE s.email=l.email)
-            ORDER BY m.due_at,m.id LIMIT 1""",(now(),)).fetchone()
+            ORDER BY COALESCE(NULLIF(m.scheduled_at,''),NULLIF(CASE WHEN m.step=0 THEN l.scheduled_at ELSE '' END,''),m.due_at),m.id LIMIT 1""",(now(),)).fetchone()
         if not msg: return {'sent':0,'replies':replies}
         lead=db.execute('SELECT * FROM leads WHERE id=?',(msg['lead_id'],)).fetchone()
         if not work_email(lead['email'],lead['domain']) or lead['domain'].split('.')[-1] in ('invalid','test','example','localhost'):

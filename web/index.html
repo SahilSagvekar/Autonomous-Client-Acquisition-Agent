@@ -12,7 +12,7 @@
 <div id="notice" role="status" hidden></div>
 <section class="panel campaign-tools">
 <div class="panel-heading"><div><h2>Campaigns</h2><p id="campaignInfo"></p></div><button id="newCampaign" class="button muted">New campaign</button></div>
-<div class="filters"><select id="campaign" aria-label="Campaign"></select><button id="pauseCampaign" class="button muted">Pause</button><button id="batchReview" class="button primary">Preview approval batch</button></div>
+<div class="filters"><select id="campaign" aria-label="Campaign"></select><button id="pauseCampaign" class="button muted">Pause</button><button id="scheduleCampaignToggle" class="button muted">Schedule campaign</button><button id="batchReview" class="button primary">Preview approval batch</button></div>
 <div id="campaignForm" hidden>
 <label>Campaign name<input id="campaignName" placeholder="Freight forwarding outreach"></label>
 <label>Service offer<textarea id="campaignOffer" placeholder="What you offer and who it helps"></textarea></label>
@@ -20,6 +20,7 @@
 <label>Additional instructions<textarea id="campaignInstructions" placeholder="Tone, length, preferred CTA, constraints"></textarea></label>
 <label>Earliest sending time (optional, local time)<input id="campaignSchedule" type="datetime-local"></label>
 <button id="createCampaign" class="button primary">Create campaign</button></div>
+<div id="campaignTiming" class="schedule-box" hidden><label>Campaign earliest send time <span class="zone"></span><input type="datetime-local" id="campaignTime"></label><div class="actions"><button class="button primary" id="saveCampaignTime">Save schedule</button><button class="button muted" id="clearCampaignTime">Clear schedule</button></div><p class="small">Applies to every email in the campaign, including approved emails. Does not override pause or approval.</p></div>
 <p id="budget" class="small"></p>
 <div id="batchPanel" hidden><h3>Approval preview</h3><p id="batchSummary"></p><div id="batchSamples"></div><button id="approveBatch" class="button primary">Approve exactly this batch</button> <button id="closeBatch" class="button muted">Close</button></div>
 </section>
@@ -28,7 +29,14 @@
 <section class="panel">
 <div class="panel-heading"><div><h2>Prospects</h2><p>Review individually or approve an exact, evidence-backed batch.</p></div><button id="importToggle" class="button muted">Import contacts</button></div>
 <div id="importPanel" hidden><p>Download the Excel template, fill the Leads tab and upload .xlsx or UTF-8 .csv. Email is required; company and domain can be inferred. Set verified=TRUE only after independently checking the address and your basis to contact.</p><a class="button muted" href="/lead-import-template.xlsx" download="Lead-Import-Template.xlsx">Download Excel template</a><input id="file" type="file" accept=".csv,.xlsx"><button id="import" class="button primary">Import selected file</button></div>
-<div class="filters"><input id="search" placeholder="Search company or contact" aria-label="Search prospects"><select id="filter" aria-label="Filter status"><option value="ALL">All statuses</option><option value="REVIEW">Needs approval</option><option value="CONTACT_REVIEW">Contact review</option><option value="NEW">New / queued</option><option value="RESEARCH_REVIEW">Research review</option><option value="APPROVED">Approved</option><option value="ACTIVE">Active</option><option value="INTERESTED">Interested</option><option value="REPLIED">Replied</option><option value="SEND_REVIEW">Send review</option><option value="COMPLETE">Complete</option></select></div>
+<div class="filters"><input id="search" placeholder="Search company or contact" aria-label="Search prospects"><select id="filter" aria-label="Filter status"><option value="ALL">All statuses</option><option value="UNVERIFIED">Needs verification</option><option value="SCHEDULED">Scheduled</option><option value="REVIEW">Needs approval</option><option value="CONTACT_REVIEW">Contact review</option><option value="NEW">New / queued</option><option value="RESEARCH_REVIEW">Research review</option><option value="APPROVED">Approved</option><option value="ACTIVE">Active</option><option value="INTERESTED">Interested</option><option value="REPLIED">Replied</option><option value="SEND_REVIEW">Send review</option><option value="COMPLETE">Complete</option></select></div>
+<div class="bulk-toolbar">
+<div class="selection-tools"><label class="check-label"><input type="checkbox" id="selectPage"> Select page</label><button id="selectAll" class="button muted">Select all matching</button><button id="clearSelection" class="button muted">Clear</button><strong id="selectionCount" aria-live="polite">0 selected</strong></div>
+<div id="bulkControls" hidden>
+<label>Bulk action<select id="bulkAction"><option value="schedule">Schedule emails</option><option value="clear_schedule">Clear email schedule</option><option value="approve">Review &amp; approve sequences</option><option value="verify">Confirm existing business emails</option><option value="retry">Retry research</option><option value="notes">Append research notes</option><option value="replace">Find &amp; replace draft text</option><option value="reject">Reject</option><option value="suppress">Stop / suppress</option><option value="replied">Mark replied</option><option value="interested">Mark interested</option><option value="not_interested">Mark not interested</option></select></label>
+<div id="bulkInputs"></div><button class="button primary" id="applyBulk">Apply to selected</button>
+</div><div id="bulkResult" aria-live="polite" hidden></div>
+</div>
 <div id="leadList" class="lead-list"></div><div class="filters pager"><button id="prevPage" class="button muted">Previous</button><span id="pageInfo"></span><button id="nextPage" class="button muted">Next</button></div>
 </section>
 <aside><section class="panel details"><h2>Prospect detail</h2><div id="detail"><p class="empty">Select a prospect to see its sources and messages.</p></div></section></aside>

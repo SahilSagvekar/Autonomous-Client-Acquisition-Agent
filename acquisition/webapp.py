@@ -10,6 +10,8 @@ from .worker import cycle,exclusive,run_forever
 from .mail import configuration_error
 from .campaigns import campaign_create,campaign_status,list_campaigns,preview,approve_batch,retry,batch_details,update_notes
 from .imports import import_contacts
+from .bulk import selection_ids,bulk_apply,campaign_schedule
+from .campaigns import preview_selected
 
 ROOT=Path(__file__).resolve().parent.parent/'web'
 def make_handler(c):
@@ -53,13 +55,19 @@ def make_handler(c):
                         self.respond(404,{'error':'Campaign not found'});return
                     result=campaign_snapshot(db,cid,page,q.get('q',[''])[0],q.get('status',['ALL'])[0])
                     result.update(campaigns=campaigns,campaign=campaign)
-                    pending=db.execute("SELECT token FROM approval_batches WHERE campaign_id=? AND status='PENDING' LIMIT 1",(cid,)).fetchone()
+                    pending=db.execute("SELECT token FROM approval_batches WHERE campaign_id=? AND status='PENDING' AND kind='eligible' LIMIT 1",(cid,)).fetchone()
                     result['pending_batch']=pending['token'] if pending else None
                     result.update({'csrf':csrf,'config':{'live':c.live_send,'send_note':configuration_error(c),'brand':c.brand,'offer':c.offer,
                         'discovery_enabled':c.enable_discovery,'apollo_connected':bool(c.apollo_key),'research_mode':c.research_mode,'resolved_research_mode':c.resolved_research_mode(),'research_connected':c.resolved_research_mode()!='brave' or bool(c.brave_key),
                         'ai_connected':bool(c.ai_key and c.ai_model),'daily_limit':c.daily_send_limit,'timezone':c.timezone,
                         'research_limit':c.research_limit,'ai_limit':c.ai_limit,'telegram_connected':bool(c.telegram_token and c.telegram_chat),'last_cycle':setting(db,'last_cycle'),'last_inbox_sync':setting(db,'last_inbox_sync')}})
                     self.respond(200,result)
+            elif path=='/api/selection':
+                try:
+                    q=parse_qs(urlsplit(self.path).query)
+                    with closing(connect(c.db)) as db:
+                        self.respond(200,{'ids':selection_ids(db,int(q.get('campaign_id',['0'])[0]),q.get('q',[''])[0],q.get('status',['ALL'])[0])})
+                except ValueError as e: self.respond(400,{'error':str(e)})
             elif path=='/api/batch':
                 try:
                     with closing(connect(c.db)) as db:
@@ -99,6 +107,15 @@ def make_handler(c):
                     elif path=='/api/campaign': result={'id':campaign_create(db,data),'message':'Campaign created'}
                     elif path=='/api/campaign/status':
                         campaign_status(db,int(data['id']),data['status']);result={'message':'Campaign '+data['status'].lower()}
+                    elif path=='/api/campaign/schedule':
+                        if data.get('confirm') is not True: raise ValueError('Confirmation required')
+                        campaign_schedule(db,int(data['campaign_id']),data.get('scheduled_at'),data.get('clear') is True)
+                        result={'message':'Campaign timing updated'}
+                    elif path=='/api/bulk': result=bulk_apply(db,int(data['campaign_id']),data['ids'],data)
+                    elif path=='/api/bulk/preview': result=preview_selected(db,int(data['campaign_id']),data['ids'])
+                    elif path=='/api/bulk/approve':
+                        if data.get('confirm') is not True: raise ValueError('Explicit approval required')
+                        result={'message':f"{approve_batch(db,data['token'],'manual',data.get('reviewed_ids'),int(data['campaign_id']))} sequences approved"}
                     elif path=='/api/batch/preview': result=preview(db,c,int(data['campaign_id']))
                     elif path=='/api/batch/approve':
                         if data.get('confirm') is not True: raise ValueError('Explicit batch approval required')

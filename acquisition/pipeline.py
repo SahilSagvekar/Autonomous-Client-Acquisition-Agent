@@ -121,10 +121,7 @@ def campaign_snapshot(db,cid,page,query,status):
     stats['TOTAL']=sum(stats.values())
     stats['SENT_MESSAGES']=db.execute("SELECT count(*) FROM messages m JOIN leads l ON l.id=m.lead_id WHERE l.campaign_id=? AND m.status='SENT'",(cid,)).fetchone()[0]
     stats['UNVERIFIED']=db.execute("SELECT count(*) FROM leads WHERE campaign_id=? AND verified=0",(cid,)).fetchone()[0]
-    filters="campaign_id=?"; params=[cid]
-    if query:
-        filters+=" AND (company LIKE ? OR name LIKE ? OR email LIKE ? OR domain LIKE ?)";params.extend(['%'+query[:100]+'%']*4)
-    if status!='ALL': filters+=' AND status=?';params.append(status)
+    filters,params=lead_filters(cid,query,status)
     total=db.execute('SELECT count(*) FROM leads WHERE '+filters,params).fetchone()[0]
     pages=max(1,(total+49)//50);page=min(page,pages)
     leads=[]
@@ -138,3 +135,15 @@ def campaign_snapshot(db,cid,page,query,status):
         FROM usage_records WHERE campaign_id=?""",(cid,)).fetchone())
     events=[dict(r) for r in db.execute('SELECT e.* FROM events e LEFT JOIN leads l ON l.id=e.lead_id WHERE l.campaign_id=? OR e.lead_id IS NULL ORDER BY e.id DESC LIMIT 50',(cid,))]
     return {'stats':stats,'leads':leads,'events':events,'page':page,'pages':pages,'filtered_total':total,'usage':usage}
+
+
+def lead_filters(cid,query,status):
+    filters="campaign_id=?"; params=[cid]
+    if query:
+        filters+=" AND (company LIKE ? OR name LIKE ? OR email LIKE ? OR domain LIKE ?)";params.extend(['%'+query[:100]+'%']*4)
+    if status=='UNVERIFIED': filters+=' AND verified=0'
+    elif status=='SCHEDULED':
+        filters+=" AND status NOT IN ('REJECTED','SUPPRESSED','REPLIED','INTERESTED','NOT_INTERESTED','BOUNCED','COMPLETE','SEND_REVIEW') AND ((scheduled_at>? AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.lead_id=leads.id AND m.step=0 AND m.status='SENT')) OR EXISTS(SELECT 1 FROM messages m WHERE m.lead_id=leads.id AND m.status IN ('DRAFT','QUEUED','WAITING') AND m.scheduled_at>?))"
+        params.extend([now(),now()])
+    elif status!='ALL': filters+=' AND status=?';params.append(status)
+    return filters,params

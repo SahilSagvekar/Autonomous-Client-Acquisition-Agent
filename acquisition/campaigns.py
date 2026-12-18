@@ -137,7 +137,7 @@ def prepare_campaigns(db,c):
         if not valid: flag(db,lead['id'],'Invalid or unsupported AI sequence; retry after checking evidence');continue
         messages,fit,reason,eligible=valid
         if any(e.get('source_kind')=='notes' for e in evidence):
-            reason=('Operator notes only (not independently verified); individual approval required. '+reason)[:1500]
+            reason=('Operator notes only (not independently verified); individual sequence review required. '+reason)[:1500]
             eligible=0
         with tx(db):
             if not db.execute("UPDATE leads SET status='REVIEW',score=?,reason=?,batch_eligible=?,research_state='done',updated_at=? WHERE id=? AND status='NEW'",(fit,reason,eligible,now(),lead['id'])).rowcount: continue
@@ -146,31 +146,32 @@ def prepare_campaigns(db,c):
             log(db,'campaign_draft_created',reason,lead['id']);prepared+=1
     return prepared
 
-def digest(db,lead_id):
-    item=db.execute("SELECT id,email,domain,verified,status,batch_eligible,campaign_id FROM leads WHERE id=?",(lead_id,)).fetchone()
-    if not item or item['status']!='REVIEW' or not item['verified'] or not item['batch_eligible']: raise ValueError('Batch is stale; create a new preview')
-    messages=[tuple(m) for m in db.execute('SELECT step,subject,body,status FROM messages WHERE lead_id=? ORDER BY step',(lead_id,))]
+def digest(db,lead_id,manual=False):
+    item=db.execute("SELECT id,email,domain,verified,status,batch_eligible,campaign_id,scheduled_at FROM leads WHERE id=?",(lead_id,)).fetchone()
+    if not item or item['status']!='REVIEW' or not item['verified'] or (not manual and not item['batch_eligible']) or not work_email(item['email'],item['domain']): raise ValueError('Batch is stale; create a new preview')
+    messages=[tuple(m) for m in db.execute('SELECT step,subject,body,scheduled_at,status FROM messages WHERE lead_id=? ORDER BY step',(lead_id,))]
     if not messages or any(m[-1]!='DRAFT' for m in messages): raise ValueError('Batch is stale; create a new preview')
-    return hashlib.sha256(json.dumps([tuple(item),messages]).encode()).hexdigest()
+    campaign_time=db.execute("SELECT scheduled_at FROM campaigns WHERE id=?",(item["campaign_id"],)).fetchone()[0]
+    return hashlib.sha256(json.dumps([tuple(item),messages,campaign_time]).encode()).hexdigest()
 
-def batch_details(db,token):
-    batch=db.execute("SELECT b.*,c.name FROM approval_batches b JOIN campaigns c ON c.id=b.campaign_id WHERE token=? AND b.status='PENDING'",(token,)).fetchone()
+def batch_details(db,token,kind="eligible"):
+    batch=db.execute("SELECT b.*,c.name FROM approval_batches b JOIN campaigns c ON c.id=b.campaign_id WHERE token=? AND b.status='PENDING' AND b.kind=?",(token,kind)).fetchone()
     if not batch: raise ValueError('No pending batch')
     if batch['created_at']<(datetime.now(timezone.utc)-timedelta(hours=24)).isoformat(timespec='seconds'):
         raise ValueError('Batch expired; create a new preview')
     samples=[]
     for item in db.execute('SELECT * FROM approval_items WHERE token=? ORDER BY lead_id',(token,)):
-        if digest(db,item['lead_id'])!=item['digest']: raise ValueError('Batch changed; create a new preview')
+        if digest(db,item['lead_id'],kind=='manual')!=item['digest']: raise ValueError('Batch changed; create a new preview')
         row=db.execute('SELECT * FROM leads WHERE id=?',(item['lead_id'],)).fetchone()
-        samples.append({'id':row['id'],'company':row['company'],'email':row['email'],'reason':row['reason'],
-            'messages':[dict(m) for m in db.execute('SELECT step,subject,body FROM messages WHERE lead_id=? ORDER BY step',(row['id'],))]})
-    return {'token':token,'campaign':batch['name'],'count':len(samples),'samples':samples}
+        samples.append({'id':row['id'],'company':row['company'],'email':row['email'],'reason':row['reason'],'scheduled_at':row['scheduled_at'],
+            'messages':[dict(m) for m in db.execute('SELECT step,subject,body,scheduled_at FROM messages WHERE lead_id=? ORDER BY step',(row['id'],))]})
+    return {'token':token,'campaign':batch['name'],'count':len(samples),'samples':samples,'kind':kind}
 
 def preview(db,c,cid):
     campaign=db.execute('SELECT * FROM campaigns WHERE id=?',(cid,)).fetchone()
     if not campaign or campaign['legacy']: raise ValueError('Select a custom campaign')
     with tx(db):
-        existing=db.execute("SELECT token FROM approval_batches WHERE campaign_id=? AND status='PENDING' ORDER BY created_at DESC LIMIT 1",(cid,)).fetchone()
+        existing=db.execute("SELECT token FROM approval_batches WHERE campaign_id=? AND status='PENDING' AND kind='eligible' ORDER BY created_at DESC LIMIT 1",(cid,)).fetchone()
         if existing:
             try: return batch_details(db,existing['token'])
             except ValueError: pass
@@ -184,24 +185,26 @@ def preview(db,c,cid):
             if len(selected)>=c.approval_batch: break
         if not selected: raise ValueError('No eligible reviewed drafts. Unverified, flagged and duplicate-company contacts require attention.')
         token=secrets.token_urlsafe(16)
-        db.execute("UPDATE approval_batches SET status='SUPERSEDED' WHERE campaign_id=? AND status='PENDING'",(cid,))
-        db.execute("INSERT INTO approval_batches VALUES(?,?,'PENDING',?)",(token,cid,now()))
+        db.execute("UPDATE approval_batches SET status='SUPERSEDED' WHERE campaign_id=? AND status='PENDING' AND kind='eligible'",(cid,))
+        db.execute("INSERT INTO approval_batches(token,campaign_id,status,created_at) VALUES(?,?,'PENDING',?)",(token,cid,now()))
         samples=[]
         for row in selected:
             db.execute('INSERT INTO approval_items VALUES(?,?,?)',(token,row['id'],digest(db,row['id'])))
-            samples.append({'id':row['id'],'company':row['company'],'email':row['email'],'reason':row['reason'],
-                'messages':[dict(m) for m in db.execute('SELECT step,subject,body FROM messages WHERE lead_id=? ORDER BY step',(row['id'],))]})
-        return {'token':token,'campaign':campaign['name'],'count':len(selected),'samples':samples}
+            samples.append({'id':row['id'],'company':row['company'],'email':row['email'],'reason':row['reason'],'scheduled_at':row['scheduled_at'],
+                'messages':[dict(m) for m in db.execute('SELECT step,subject,body,scheduled_at FROM messages WHERE lead_id=? ORDER BY step',(row['id'],))]})
+        return {'token':token,'campaign':campaign['name'],'count':len(selected),'samples':samples,'kind':'eligible'}
 
-def approve_batch(db,token):
+def approve_batch(db,token,kind="eligible",reviewed_ids=None,cid=None):
     with tx(db):
-        batch=db.execute("SELECT * FROM approval_batches WHERE token=? AND status='PENDING'",(token,)).fetchone()
+        batch=db.execute("SELECT * FROM approval_batches WHERE token=? AND status='PENDING' AND kind=?",(token,kind)).fetchone()
         if not batch: raise ValueError('Batch expired or already processed')
         if db.execute('SELECT status FROM campaigns WHERE id=?',(batch['campaign_id'],)).fetchone()[0]!='ACTIVE': raise ValueError('Resume campaign before approving a batch')
         if batch['created_at']<(datetime.now(timezone.utc)-timedelta(hours=24)).isoformat(timespec='seconds'): raise ValueError('Batch expired; create a new preview')
         items=db.execute('SELECT * FROM approval_items WHERE token=? ORDER BY lead_id',(token,)).fetchall()
+        if kind=='manual' and (batch['campaign_id']!=cid or not isinstance(reviewed_ids,list) or any(type(i)!=int for i in reviewed_ids) or sorted(reviewed_ids)!=sorted(i['lead_id'] for i in items)):
+            raise ValueError('Review and check every exact selected sequence first')
         for i in items:
-            if digest(db,i['lead_id'])!=i['digest']: raise ValueError('Batch changed; create a new preview')
+            if digest(db,i['lead_id'],kind=='manual')!=i['digest']: raise ValueError('Batch changed; create a new preview')
         for i in items: _approve(db,i['lead_id'])
         db.execute("UPDATE approval_batches SET status='APPROVED' WHERE token=?",(token,))
         return len(items)
@@ -209,3 +212,27 @@ def approve_batch(db,token):
 def list_campaigns(db):
     return [dict(r) for r in db.execute("""SELECT c.*, (SELECT count(*) FROM leads l WHERE l.campaign_id=c.id) total
          FROM campaigns c ORDER BY c.id DESC""")]
+
+def preview_selected(db,cid,ids):
+    from .bulk import validate_selection
+    rows=validate_selection(db,cid,ids,100)
+    with tx(db):
+        selected=[]; skipped=[]; domains=set()
+        for row in rows:
+            try:
+                d=digest(db,row['id'],True)
+                if row['domain'] in domains: raise ValueError('Duplicate company in selection')
+                if db.execute('SELECT 1 FROM suppression WHERE email=?',(row['email'],)).fetchone(): raise ValueError('Address suppressed')
+                if db.execute("""SELECT 1 FROM leads WHERE domain=? AND id<>? AND status IN
+                     ('APPROVED','ACTIVE','REPLIED','INTERESTED','NOT_INTERESTED','BOUNCED','COMPLETE','SUPPRESSED','SEND_REVIEW')""",(row['domain'],row['id'])).fetchone():
+                    raise ValueError('Another contact at company already approved or contacted')
+                selected.append((row['id'],d));domains.add(row['domain'])
+            except ValueError as exc: skipped.append({'id':row['id'],'company':row['company'],'reason':str(exc)})
+        if not selected: raise ValueError('No selected prospects have eligible drafts awaiting review')
+        token=secrets.token_urlsafe(16)
+        db.execute("UPDATE approval_batches SET status='SUPERSEDED' WHERE campaign_id=? AND status='PENDING' AND kind='manual'",(cid,))
+        db.execute("INSERT INTO approval_batches(token,campaign_id,status,created_at,kind) VALUES(?,?,'PENDING',?,'manual')",(token,cid,now()))
+        db.executemany('INSERT INTO approval_items VALUES(?,?,?)',[(token,i,d) for i,d in selected])
+        result=batch_details(db,token,'manual')
+        result['skipped']=skipped
+        return result

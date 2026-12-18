@@ -79,10 +79,13 @@ def connect(path):
         columns={r['name'] for r in db.execute('PRAGMA table_info(leads)')}
         for name,ddl in {'campaign_id':'INTEGER NOT NULL DEFAULT 1 REFERENCES campaigns(id)',
                          'batch_eligible':'INTEGER NOT NULL DEFAULT 0','research_state':"TEXT NOT NULL DEFAULT ''",
-                         'next_prepare_at':"TEXT NOT NULL DEFAULT ''",'notes':"TEXT NOT NULL DEFAULT ''"}.items():
+                         'next_prepare_at':"TEXT NOT NULL DEFAULT ''",'notes':"TEXT NOT NULL DEFAULT ''",'scheduled_at':"TEXT NOT NULL DEFAULT ''"}.items():
             if name not in columns:
                 # SQLite cannot add a NOT NULL defaulted foreign-key column to populated tables.
                 db.execute(f'ALTER TABLE leads ADD COLUMN {name} '+ddl.replace(' REFERENCES campaigns(id)',''))
+        for table, name, ddl in [('messages','scheduled_at',"TEXT NOT NULL DEFAULT ''"),('approval_batches','kind',"TEXT NOT NULL DEFAULT 'eligible'")]:
+            if name not in {r['name'] for r in db.execute(f'PRAGMA table_info({table})')}:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {ddl}')
         db.execute('CREATE INDEX IF NOT EXISTS campaign_queue ON leads(campaign_id,status,next_prepare_at)')
     return db
 
