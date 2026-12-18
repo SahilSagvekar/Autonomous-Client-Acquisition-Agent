@@ -1,0 +1,14 @@
+services:
+  acquisition:
+    build: .
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      DB_PATH: /app/data/acquisition.sqlite3
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - acquisition-data:/app/data
+    restart: unless-stopped
+volumes:
+  acquisition-data:

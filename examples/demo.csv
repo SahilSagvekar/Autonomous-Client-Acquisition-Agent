@@ -1,0 +1,4 @@
+company,domain,name,title,email,verified
+Fictional Harbor Freight,harbor-demo.invalid,Alex Demo,Operations Director,alex@harbor-demo.invalid,true
+Fictional Tide Logistics,tide-demo.invalid,Jamie Demo,Founder,jamie@tide-demo.invalid,true
+Fictional Route Logistics,route-demo.invalid,Morgan Demo,Head of Operations,,false
