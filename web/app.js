@@ -18,12 +18,12 @@ function render(){
  $('pauseCampaign').textContent=ca.status==='PAUSED'?'Resume':'Pause';
  $('batchReview').disabled=!!ca.legacy;
  const u=state.usage;
- $('budget').textContent='Provider requests: '+u.requests+' · Input tokens: '+u.input_tokens+' · Output tokens: '+u.output_tokens+' · Estimated API cost: '+(u.estimated_inr===null?'Not configured':'₹'+u.estimated_inr.toFixed(2))+(u.unpriced?' ('+u.unpriced+' unpriced requests)':'')+' · Daily research/AI caps: '+config.research_limit+'/'+config.ai_limit+' · Telegram '+(config.telegram_connected?'configured':'not configured');
+ $('budget').textContent='Research / AI operations: '+u.requests+' · Input tokens: '+u.input_tokens+' · Output tokens: '+u.output_tokens+' · Estimated API cost: '+(u.estimated_inr===null?'Not configured':'₹'+u.estimated_inr.toFixed(2))+(u.unpriced?' ('+u.unpriced+' unpriced requests)':'')+' · Daily research/AI caps: '+config.research_limit+'/'+config.ai_limit+' · Telegram '+(config.telegram_connected?'configured':'not configured');
  $('pageInfo').textContent='Page '+page+' of '+state.pages+' · '+state.filtered_total+' contacts';$('prevPage').disabled=page<=1;$('nextPage').disabled=page>=state.pages;
 
  $('metrics').replaceChildren(...[['All prospects',stats.TOTAL],['Awaiting approval',stats.REVIEW],['Queued',stats.NEW],['Needs verification',stats.UNVERIFIED],['Research review',stats.RESEARCH_REVIEW],['Active / approved',(stats.ACTIVE||0)+(stats.APPROVED||0)],['Interested',stats.INTERESTED],['SMTP accepted',stats.SENT_MESSAGES]].map(([label,n])=>{const d=el('div','metric');d.append(el('div','metric-label',label),el('div','metric-value',String(n||0)));return d;}));
  renderList();renderDetail();
- $('health').replaceChildren(...[config.discovery_enabled&&config.apollo_connected?'Apollo configured':'Discovery disabled / unconfigured',config.research_connected?'Research configured':'Research unconfigured',config.ai_connected?'AI configured':'Generic draft mode','Daily cap: '+config.daily_limit,config.send_note||'Live configuration complete','Last cycle: '+(config.last_cycle||'Not yet run')].map(x=>el('span','pill',x)));
+ $('health').replaceChildren(...[config.discovery_enabled&&config.apollo_connected?'Apollo configured':'Discovery disabled / unconfigured',config.research_connected?'Research: '+({website:'Public website (no search fee)',notes:'Imported notes (no search fee)',brave:'Brave Search (paid API)'}[config.resolved_research_mode]||'Configured'):'Research: Brave API key missing',config.ai_connected?'AI configured':'Generic draft mode','Daily cap: '+config.daily_limit,config.send_note||'Live configuration complete','Last cycle: '+(config.last_cycle||'Not yet run')].map(x=>el('span','pill',x)));
  $('events').replaceChildren(...state.events.map(e=>{const row=el('div','event');row.append(el('time','',new Date(e.created_at).toLocaleString()),el('strong','',e.action.replaceAll('_',' ')),el('span','',e.detail));return row;}));
  if(!state.events.length)$('events').append(el('p','empty','No activity yet.'));
 }
@@ -35,6 +35,10 @@ function renderDetail(){
  if(((l.status==='NEW'||l.status==='CONTACT_REVIEW')&&!l.verified)||l.status==='RESEARCH_REVIEW'){
   const box=el('div','verify');const email=el('input');email.type='email';email.value=l.email||'';email.placeholder='name@company.com';const domain=el('input');domain.value=l.domain||'';domain.placeholder='company.com';
   box.append(el('label','','Business email'),email,el('label','','Company domain'),domain,action('Confirm / correct business email',async()=>{if(confirm('Have you independently verified this is the correct business email?'))await mutate('/api/verify',{id:l.id,email:email.value,domain:domain.value});}));d.append(box);
+ }
+ if(!state.campaign.legacy&&['NEW','RESEARCH_REVIEW'].includes(l.status)){
+  const notes=el('textarea');notes.value=l.notes||'';notes.maxLength=1000;notes.placeholder='Add relevant, independently checked company context. Do not invent facts.';notes.setAttribute('aria-label','Company research notes');
+  const box=el('div','verify');box.append(el('label','','Research notes (optional)'),notes,action('Save notes and requeue',()=>mutate('/api/notes',{id:l.id,notes:notes.value})));d.append(box);
  }
  if(l.status==='RESEARCH_REVIEW')d.append(action('Retry research',()=>mutate('/api/retry',{id:l.id})));
  if(l.reason)d.append(el('p','small','Fit score: '+l.score+'/100 · '+l.reason));

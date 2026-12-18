@@ -35,7 +35,7 @@ def prepare(db,c):
     n=0
     for lead in ready:
         evidence=[]; ai=None
-        if c.brave_key and lead['domain'] and consume(db,c,'research',c.research_limit):
+        if c.resolved_research_mode()=='brave' and c.brave_key and lead['domain'] and consume(db,c,'research',c.research_limit):
             try: evidence=research(c,lead)
             except ProviderError as err:
                 with tx(db): log(db,'research_error',str(err),lead['id'])

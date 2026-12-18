@@ -8,7 +8,7 @@ from .pipeline import *
 from .campaigns import prepare_campaigns
 from .worker import cycle,exclusive,run_forever
 from .mail import configuration_error
-from .campaigns import campaign_create,campaign_status,list_campaigns,preview,approve_batch,retry,batch_details
+from .campaigns import campaign_create,campaign_status,list_campaigns,preview,approve_batch,retry,batch_details,update_notes
 from .imports import import_contacts
 
 ROOT=Path(__file__).resolve().parent.parent/'web'
@@ -56,7 +56,7 @@ def make_handler(c):
                     pending=db.execute("SELECT token FROM approval_batches WHERE campaign_id=? AND status='PENDING' LIMIT 1",(cid,)).fetchone()
                     result['pending_batch']=pending['token'] if pending else None
                     result.update({'csrf':csrf,'config':{'live':c.live_send,'send_note':configuration_error(c),'brand':c.brand,'offer':c.offer,
-                        'discovery_enabled':c.enable_discovery,'apollo_connected':bool(c.apollo_key),'research_connected':bool(c.brave_key),
+                        'discovery_enabled':c.enable_discovery,'apollo_connected':bool(c.apollo_key),'research_mode':c.research_mode,'resolved_research_mode':c.resolved_research_mode(),'research_connected':c.resolved_research_mode()!='brave' or bool(c.brave_key),
                         'ai_connected':bool(c.ai_key and c.ai_model),'daily_limit':c.daily_send_limit,'timezone':c.timezone,
                         'research_limit':c.research_limit,'ai_limit':c.ai_limit,'telegram_connected':bool(c.telegram_token and c.telegram_chat),'last_cycle':setting(db,'last_cycle'),'last_inbox_sync':setting(db,'last_inbox_sync')}})
                     self.respond(200,result)
@@ -103,6 +103,8 @@ def make_handler(c):
                     elif path=='/api/batch/approve':
                         if data.get('confirm') is not True: raise ValueError('Explicit batch approval required')
                         result={'message':f"{approve_batch(db,data['token'])} sequences approved"}
+                    elif path=='/api/notes':
+                        update_notes(db,int(data['id']),data['notes']);result={'message':'Notes saved; research queued again'}
                     elif path=='/api/retry':
                         retry(db,int(data['id']));result={'message':'Research queued again'}
                     elif path=='/api/prepare': result={'prepared':prepare_campaigns(db,c)+prepare(db,c)}

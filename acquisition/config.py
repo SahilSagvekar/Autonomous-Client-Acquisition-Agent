@@ -41,6 +41,7 @@ class Config:
     discovery_hour: int = 7
     discovery_limit: int = 20
     enrichment_limit: int = 20
+    research_mode: str = 'auto'
     research_limit: int = 20
     ai_limit: int = 20
     prepare_batch: int = 5
@@ -74,6 +75,11 @@ class Config:
     host: str = '127.0.0.1'
     port: int = 8080
 
+    def resolved_research_mode(self):
+        if self.research_mode=='auto':
+            return 'brave' if self.brave_key else 'website'
+        return self.research_mode
+
     @classmethod
     def from_env(cls):
         load_env()
@@ -86,7 +92,7 @@ class Config:
             discovery_hour=number('DISCOVERY_HOUR',7,0,23),
             discovery_limit=number('DISCOVERY_LIMIT',20,1,50),
             enrichment_limit=number('ENRICHMENT_LIMIT',20,0,50),
-            research_limit=number('RESEARCH_LIMIT',20,0,100000), ai_limit=number('AI_LIMIT',20,0,100000),
+            research_mode=env('RESEARCH_MODE','auto').strip().lower(), research_limit=number('RESEARCH_LIMIT',20,0,100000), ai_limit=number('AI_LIMIT',20,0,100000),
             prepare_batch=number('PREPARE_BATCH',5,1,20), approval_batch=number('APPROVAL_BATCH',25,1,100),
             ai_input_inr=float(env('AI_INPUT_INR_PER_MILLION','0')),ai_output_inr=float(env('AI_OUTPUT_INR_PER_MILLION','0')),
             research_inr=float(env('BRAVE_INR_PER_REQUEST','0')),
@@ -103,6 +109,8 @@ class Config:
             admin_password=env('ADMIN_PASSWORD'), telegram_token=env('TELEGRAM_BOT_TOKEN'),
             telegram_chat=env('TELEGRAM_CHAT_ID'), host=env('HOST','127.0.0.1'), port=number('PORT',8080,1,65535),
         )
+        if c.research_mode not in ('auto','website','notes','brave'):
+            raise ValueError("RESEARCH_MODE must be auto, website, notes, or brave")
         if any(not math.isfinite(x) or x<0 for x in (c.ai_input_inr,c.ai_output_inr,c.research_inr)):
             raise ValueError("API price estimates must be finite nonnegative numbers")
         ZoneInfo(c.timezone)

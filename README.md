@@ -1,4 +1,4 @@
-# Autonomous Client Acquisition Agent — v2
+# Autonomous Client Acquisition Agent — v2.1
 
 Single-operator client acquisition workspace for your automation services business. Import contacts, define campaign objectives, research companies, generate personalized sequences, review exact batches using the dashboard or private Telegram chat, and send approved messages with reply monitoring. Dry-run is the default.
 
@@ -36,7 +36,7 @@ Set ADMIN_PASSWORD to at least 12 characters before starting, since Docker binds
    `email, company, domain, name, title, verified, notes`.
    Only email is mandatory. Enter applicable, authorized business contacts; company/domain can be inferred from corporate email addresses. Mark verified=TRUE only after independently confirming the address and your basis to contact it. Otherwise verify individually in the detail screen. Consumer email domains, mismatched domains, suppressed addresses and duplicate emails are excluded. Email deduplication is global; already-contacted company domains are not approved again. Exact domains are used, so related subdomains may require operator review.
 3. Upload `.xlsx` or UTF-8 `.csv`. No fixed 1,000-contact cap. Each file must be at most 20 MB (100 MB expanded workbook; maximum 64 Excel columns). Split oversized files. Imports report accepted, duplicate/suppressed, invalid and unverified rows. The dashboard paginates 50 contacts at a time.
-4. Configure research and AI provider keys (below). A background worker runs continuously, caching company evidence and drafting personalized emails in batches. New campaigns never fall back to generic copy when quota/keys/evidence are missing. Exhausting a daily quota leaves verified contacts queued until the next quota day. Missing evidence or invalid AI output appears in Research review; correct the address/domain in the prospect detail or retry research. Provider failures retry after one hour. Each lead with missing data needs individual confirmation; an email alone cannot establish real contact identity or deliverability.
+4. Configure an AI provider key and choose a research mode (below). Brave is optional. A background worker runs continuously, caching company evidence and drafting personalized emails in batches. New campaigns never fall back to generic copy when quota/keys/evidence are missing. Exhausting a daily quota leaves verified contacts queued until the next quota day. Missing evidence or invalid AI output appears in Research review; correct the address/domain in the prospect detail or retry research. Provider failures retry after one hour. Each lead with missing data needs individual confirmation; an email alone cannot establish real contact identity or deliverability.
 5. Click **Preview approval batch**. Inspect the exact sequences, including follow-ups. Approve the snapshot only if appropriate. High-fit (70+), evidence-grounded, verified, model-unflagged leads are considered for batch approval. Low-fit, flagged or manually edited drafts must be approved individually; missing/invalid AI outputs cannot be approved. A model score and matching evidence quote are not proof every generated claim is correct. Review the drafts and sources.
 6. Once configured and live enabled, approved sends occur within the global daily limit and minimum interval. The schedule sets the earliest sending time. Pause/resume applies to campaign research and queued messages; an in-progress provider call/send may finish first. Follow-ups are scheduled 3 days and 4 days after the preceding send if no reply is detected.
 
@@ -68,6 +68,7 @@ BUSINESS_NAME=Your actual business
 SENDER_NAME=Sahil
 SENDER_EMAIL=
 POSTAL_ADDRESS=
+RESEARCH_MODE=auto
 BRAVE_API_KEY=
 OPENAI_API_KEY=
 OPENAI_BASE_URL=https://api.openai.com/v1
@@ -86,9 +87,20 @@ MIN_SEND_INTERVAL=120
 MAX_FOLLOWUPS=2
 ```
 
+### Free research modes (no Brave subscription required)
+
+Set `RESEARCH_MODE=auto` and leave `BRAVE_API_KEY=` blank. With no Brave key, the agent fetches a bounded public company HTTPS homepage, extracts available visible text, and uses that as evidence. It honors robots.txt, avoids authentication and anti-bot workarounds, validates and pins public DNS addresses, and refuses internal/private destinations and off-company redirects. It reuses recent same-domain evidence for seven days. If the homepage is inaccessible or has insufficient text and you supplied notes, automatic mode uses those notes instead. No paid search API is called without a Brave key.
+
+- `RESEARCH_MODE=website`: public homepage only, even if a Brave key exists.
+- `RESEARCH_MODE=notes`: no website or search calls. Populate the Excel/CSV `notes` column with genuine business context, or edit queued/flagged leads' research notes in the dashboard. Notes are not independently verified; these drafts require individual approval rather than batch approval.
+- `RESEARCH_MODE=brave`: use Brave Search only; requires its key.
+- `RESEARCH_MODE=auto`: uses Brave only if its key is configured (backward compatible); otherwise website research with notes fallback. Set website or notes explicitly to ensure no paid Brave request, even if an old key exists.
+
+Direct website research is best-effort; inaccessible, JS-only, redirect-blocked, or thin pages may require corrected domains or operator notes. There is no browser rendering or deep crawl, no bypass of site restrictions, and no added paid research service. The agent still needs a compatible LLM API for personalized custom campaigns. Research scores and evidence are not guarantees of accuracy; approved drafts still require operator judgment. Existing leads and drafts remain intact; update the mode in .env and restart, then retry flagged research. `RESEARCH_LIMIT` caps new website/Brave research tasks (a website task may make a small number of HTTPS requests); cached evidence and notes mode do not consume this quota. Website/notes operations are recorded at ₹0 search API cost; AI costs remain as configured.
+
 - Brave supplies official-domain search snippets, not a full site crawl. The LLM provider must support the OpenAI-compatible Chat Completions JSON response format. Provider-specific API keys, model availability and actual prices must be checked separately. No API keys are bundled.
 - Quotas are daily and global across campaigns, reset at midnight in TIMEZONE (default Asia/Kolkata). Research and AI can be set from 0 to 100,000 per day, subject to your budget and provider's rate/usage restrictions. They count requests attempted, not merely successes. Raise them incrementally when ready. PREPARE_BATCH is 1–20 per cycle; actual speed depends on latency, failures, rate limits and workload. Cached research survives restarts.
-- The dashboard displays token counts from responses, recorded provider requests, and a **partial estimated INR cost** when rates are configured. Unpriced records are shown separately. The estimate is not a billing statement and does not include tax, SMTP, other services or undisclosed provider charges.
+- The dashboard displays token counts from responses, recorded research and AI operations, and a **partial estimated INR cost** when rates are configured. Unpriced records are shown separately. The estimate is not a billing statement and does not include tax, SMTP, other services or undisclosed provider charges.
 - Daily sends can be configured 1–500 per sender (default 10), with interval 60–3600 seconds; follow-ups also count. Actual throughput is lower when preparation, IMAP, or the worker is slow. These limits are not permission to exceed your provider's or applicable outreach requirements. Start with controlled recipients and a small authorized volume.
 - Optional legacy Apollo discovery remains disabled by default. The Legacy campaign uses individually approved generic fallback when research/AI is not configured. Use a new custom campaign for strict evidence-based personalization and batch approvals.
 
