@@ -18,7 +18,7 @@ function render(){
  $('campaign').replaceChildren(...state.campaigns.map(c=>{const o=el('option','',c.name+' ('+c.total+')');o.value=c.id;return o;}));$('campaign').value=ca.id;
  $('campaignInfo').textContent=ca.status+' · '+(ca.legacy?'Legacy drafts require individual approval; create a new campaign for AI batch processing.':ca.objective)+(ca.scheduled_at?' · Send start '+new Date(ca.scheduled_at).toLocaleString():'');
  $('pauseCampaign').textContent=ca.status==='PAUSED'?'Resume':'Pause';
- $('batchReview').disabled=!!ca.legacy;
+ $('batchReview').disabled=!!ca.legacy;$('styleToggle').disabled=!!ca.legacy;
  const u=state.usage;
  $('budget').textContent='Research / AI operations: '+u.requests+' · Input tokens: '+u.input_tokens+' · Output tokens: '+u.output_tokens+' · Estimated API cost: '+(u.estimated_inr===null?'Not configured':'₹'+u.estimated_inr.toFixed(2))+(u.unpriced?' ('+u.unpriced+' unpriced requests)':'')+' · Daily research/AI caps: '+config.research_limit+'/'+config.ai_limit+' · Telegram '+(config.telegram_connected?'configured':'not configured');
  $('pageInfo').textContent='Page '+page+' of '+state.pages+' · '+state.filtered_total+' contacts';$('prevPage').disabled=page<=1;$('nextPage').disabled=page>=state.pages;
@@ -110,13 +110,15 @@ $('search').oninput=()=>{clearTimeout(searchTimer);resetSelection();renderList()
 $('filter').onchange=()=>{resetSelection();page=1;refresh();};
 $('prevPage').onclick=()=>{page--;selected=null;refresh();};
 $('nextPage').onclick=()=>{page++;selected=null;refresh();};
-$('campaign').onchange=()=>{resetSelection();$('campaignTiming').hidden=true;campaignId=Number($('campaign').value);page=1;selected=null;batch=null;$('batchPanel').hidden=true;refresh();};
+$('campaign').onchange=()=>{resetSelection();$('stylePanel').hidden=true;$('campaignTiming').hidden=true;campaignId=Number($('campaign').value);page=1;selected=null;batch=null;$('batchPanel').hidden=true;refresh();};
 $('newCampaign').onclick=()=>$('campaignForm').hidden=!$('campaignForm').hidden;
 $('createCampaign').onclick=async()=>{try{
  const time=$('campaignSchedule').value;
- const data=await api('/api/campaign',{name:$('campaignName').value,offer:$('campaignOffer').value,objective:$('campaignObjective').value,instructions:$('campaignInstructions').value,scheduled_at:time?new Date(time).toISOString():''});
+ const data=await api('/api/campaign',{name:$('campaignName').value,offer:$('campaignOffer').value,objective:$('campaignObjective').value,instructions:$('campaignInstructions').value,examples:$('campaignExamples').value,scheduled_at:time?new Date(time).toISOString():''});
  resetSelection();$('campaignTiming').hidden=true;campaignId=data.id;page=1;selected=null;$('campaignForm').hidden=true;notice(data.message);await refresh();
 }catch(e){notice(e.message,true);}};
+$('styleToggle').onclick=()=>{const p=$('stylePanel');p.hidden=!p.hidden;if(!p.hidden){$('styleInstructions').value=state.campaign.instructions||'';$('styleExamples').value=state.campaign.examples||'';}};
+$('saveStyle').onclick=async()=>{try{await mutate('/api/campaign/style',{id:campaignId,instructions:$('styleInstructions').value,examples:$('styleExamples').value});$('stylePanel').hidden=true;}catch(e){notice(e.message,true);}};
 $('pauseCampaign').onclick=async()=>{try{const next=state.campaign.status==='PAUSED'?'ACTIVE':'PAUSED';if(confirm(next==='ACTIVE'?'Resume processing and approved sends?':'Pause campaign processing and sending?'))await mutate('/api/campaign/status',{id:campaignId,status:next});}catch(e){notice(e.message,true);}};
 function displayBatch(result){
  batch=result;reviewed.clear();const manual=batch.kind==='manual';$('batchPanel').hidden=false;

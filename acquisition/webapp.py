@@ -8,7 +8,7 @@ from .pipeline import *
 from .campaigns import prepare_campaigns
 from .worker import cycle,exclusive,run_forever
 from .mail import configuration_error
-from .campaigns import campaign_create,campaign_status,list_campaigns,preview,approve_batch,retry,batch_details,update_notes
+from .campaigns import campaign_create,campaign_style,campaign_status,list_campaigns,preview,approve_batch,retry,batch_details,update_notes
 from .imports import import_contacts
 from .bulk import selection_ids,bulk_apply,campaign_schedule
 from .campaigns import preview_selected
@@ -105,6 +105,8 @@ def make_handler(c):
                     if path=='/api/import':
                         result=import_contacts(db,int(data['campaign_id']),str(data['filename']),data['file']) if 'file' in data else import_csv(db,str(data.get('csv','')))
                     elif path=='/api/campaign': result={'id':campaign_create(db,data),'message':'Campaign created'}
+                    elif path=='/api/campaign/style':
+                        campaign_style(db,int(data['id']),data.get('instructions',''),data.get('examples',''));result={'message':'Writing style saved; applies to new drafts'}
                     elif path=='/api/campaign/status':
                         campaign_status(db,int(data['id']),data['status']);result={'message':'Campaign '+data['status'].lower()}
                     elif path=='/api/campaign/schedule':

@@ -57,6 +57,7 @@ class Config:
     ai_key: str = field(default='', repr=False)
     ai_base: str = 'https://api.openai.com/v1'
     ai_model: str = ''
+    ai_reasoning: str = ''
     enable_discovery: bool = False
     enable_enrichment: bool = False
     live_send: bool = False
@@ -100,7 +101,7 @@ class Config:
             min_send_interval=number('MIN_SEND_INTERVAL',120,60,3600),
             max_followups=number('MAX_FOLLOWUPS',2,0,2),
             apollo_key=env('APOLLO_API_KEY'), brave_key=env('BRAVE_API_KEY'), ai_key=env('OPENAI_API_KEY'),
-            ai_base=env('OPENAI_BASE_URL','https://api.openai.com/v1'), ai_model=env('OPENAI_MODEL'),
+            ai_base=env('OPENAI_BASE_URL','https://api.openai.com/v1'), ai_model=env('OPENAI_MODEL'), ai_reasoning=env('OPENAI_REASONING_EFFORT').strip().lower(),
             enable_discovery=yes('ENABLE_DISCOVERY'), enable_enrichment=yes('ENABLE_ENRICHMENT'),
             live_send=yes('LIVE_SEND'), smtp_host=env('SMTP_HOST'), smtp_port=number('SMTP_PORT',465,1,65535),
             smtp_ssl=env('SMTP_SSL','true').lower() in {'1','true','yes'}, smtp_user=env('SMTP_USER'),

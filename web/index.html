@@ -12,14 +12,16 @@
 <div id="notice" role="status" hidden></div>
 <section class="panel campaign-tools">
 <div class="panel-heading"><div><h2>Campaigns</h2><p id="campaignInfo"></p></div><button id="newCampaign" class="button muted">New campaign</button></div>
-<div class="filters"><select id="campaign" aria-label="Campaign"></select><button id="pauseCampaign" class="button muted">Pause</button><button id="scheduleCampaignToggle" class="button muted">Schedule campaign</button><button id="batchReview" class="button primary">Preview approval batch</button></div>
+<div class="filters"><select id="campaign" aria-label="Campaign"></select><button id="pauseCampaign" class="button muted">Pause</button><button id="styleToggle" class="button muted">Writing style</button><button id="scheduleCampaignToggle" class="button muted">Schedule campaign</button><button id="batchReview" class="button primary">Preview approval batch</button></div>
 <div id="campaignForm" hidden>
 <label>Campaign name<input id="campaignName" placeholder="Freight forwarding outreach"></label>
 <label>Service offer<textarea id="campaignOffer" placeholder="What you offer and who it helps"></textarea></label>
 <label>Objective<input id="campaignObjective" placeholder="Book a 15-minute discovery call"></label>
 <label>Additional instructions<textarea id="campaignInstructions" placeholder="Tone, length, preferred CTA, constraints"></textarea></label>
+<label>Example emails you like (optional, biggest quality boost)<textarea id="campaignExamples" rows="8" placeholder="Paste 2-3 emails you would actually send. The AI copies their voice, length and structure, never their facts."></textarea></label>
 <label>Earliest sending time (optional, local time)<input id="campaignSchedule" type="datetime-local"></label>
 <button id="createCampaign" class="button primary">Create campaign</button></div>
+<div id="stylePanel" class="schedule-box" hidden><label>Additional instructions<textarea id="styleInstructions" rows="3"></textarea></label><label>Example emails you like<textarea id="styleExamples" rows="8" placeholder="Paste 2-3 emails you would actually send."></textarea></label><div class="actions"><button class="button primary" id="saveStyle">Save writing style</button></div><p class="small">Applies to drafts generated after saving. Existing drafts are unchanged.</p></div>
 <div id="campaignTiming" class="schedule-box" hidden><label>Campaign earliest send time <span class="zone"></span><input type="datetime-local" id="campaignTime"></label><div class="actions"><button class="button primary" id="saveCampaignTime">Save schedule</button><button class="button muted" id="clearCampaignTime">Clear schedule</button></div><p class="small">Applies to every email in the campaign, including approved emails. Does not override pause or approval.</p></div>
 <p id="budget" class="small"></p>
 <div id="batchPanel" hidden><h3>Approval preview</h3><p id="batchSummary"></p><div id="batchSamples"></div><button id="approveBatch" class="button primary">Approve exactly this batch</button> <button id="closeBatch" class="button muted">Close</button></div>

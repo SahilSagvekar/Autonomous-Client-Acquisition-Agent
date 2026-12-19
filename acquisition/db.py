@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS campaigns(
  instructions TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ACTIVE', scheduled_at TEXT NOT NULL DEFAULT '',
  created_at TEXT NOT NULL, legacy INTEGER NOT NULL DEFAULT 0
 );
-INSERT OR IGNORE INTO campaigns VALUES(1,'Legacy / individual review','','','', 'ACTIVE','','',1);
+INSERT OR IGNORE INTO campaigns(id,name,offer,objective,instructions,status,scheduled_at,created_at,legacy) VALUES(1,'Legacy / individual review','','','', 'ACTIVE','','',1);
 CREATE TABLE IF NOT EXISTS approval_batches(token TEXT PRIMARY KEY,campaign_id INTEGER NOT NULL REFERENCES campaigns(id),
  status TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS approval_items(token TEXT REFERENCES approval_batches(token),lead_id INTEGER REFERENCES leads(id),
@@ -83,7 +83,7 @@ def connect(path):
             if name not in columns:
                 # SQLite cannot add a NOT NULL defaulted foreign-key column to populated tables.
                 db.execute(f'ALTER TABLE leads ADD COLUMN {name} '+ddl.replace(' REFERENCES campaigns(id)',''))
-        for table, name, ddl in [('messages','scheduled_at',"TEXT NOT NULL DEFAULT ''"),('approval_batches','kind',"TEXT NOT NULL DEFAULT 'eligible'")]:
+        for table, name, ddl in [('messages','scheduled_at',"TEXT NOT NULL DEFAULT ''"),('approval_batches','kind',"TEXT NOT NULL DEFAULT 'eligible'"),('campaigns','examples',"TEXT NOT NULL DEFAULT ''")]:
             if name not in {r['name'] for r in db.execute(f'PRAGMA table_info({table})')}:
                 db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {ddl}')
         db.execute('CREATE INDEX IF NOT EXISTS campaign_queue ON leads(campaign_id,status,next_prepare_at)')

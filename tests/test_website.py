@@ -41,6 +41,25 @@ class WebsiteSecurityTests(unittest.TestCase):
             self.assertNotIn('MENU',result[0]['text'])
             self.assertEqual(fetch.call_count,4)
 
+class CrawlTests(unittest.TestCase):
+    def test_extra_same_site_pages(self):
+        home='<html><head><title>Co</title></head><body><nav><a href="/about-us">About</a><a href="https://other.co/services">x</a><a href="/privacy-policy">p</a><a href="/services/customs">S</a></nav><p>We provide international freight forwarding and customs clearance.</p></body></html>'
+        about='<html><body><p>Founded in 1998 in Nhava Sheva, we run weekly LCL consolidation to Jebel Ali for pharma exporters.</p></body></html>'
+        services='<html><body><p>Our customs team files bills of entry for over two hundred importers every month across western India.</p></body></html>'
+        pages={'/robots.txt':page(404),'/':page(body=home),'/about-us':page(body=about),'/services/customs':page(body=services)}
+        with patch('acquisition.website.request_page',side_effect=lambda host,path:pages[path]) as fetch:
+            result=website_research({'domain':'company.co'})
+        self.assertEqual([e['url'] for e in result],['https://company.co/','https://company.co/about-us','https://company.co/services/customs'])
+        self.assertTrue(all(e['source_kind']=='website' for e in result))
+        self.assertNotIn('/privacy-policy',[c.args[1] for c in fetch.call_args_list])
+    def test_subpage_failure_keeps_homepage(self):
+        home='<html><body><a href="/about">About</a><p>We provide international freight forwarding and customs clearance.</p></body></html>'
+        def fetch(host,path):
+            if path=='/about': raise ProviderError('down')
+            return page(404) if path=='/robots.txt' else page(body=home)
+        with patch('acquisition.website.request_page',side_effect=fetch):
+            self.assertEqual(len(website_research({'domain':'company.co'})),1)
+
 class FreeResearchTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.db=connect(self.tmp.name+'/test.db')

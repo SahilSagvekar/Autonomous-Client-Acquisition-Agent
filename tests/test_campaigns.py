@@ -101,3 +101,36 @@ class CampaignTests(unittest.TestCase):
         obj=json.loads(self.response['choices'][0]['message']['content']);obj['evidence_quote']='Made up claim';self.response['choices'][0]['message']['content']=json.dumps(obj)
         self.contact();self.assertEqual(self.prep(),0)
         with self.assertRaises(ValueError):campaigns.preview(self.db,self.c,self.cid)
+
+class WritingQualityTests(CampaignTests):
+    def reply(self,**changes):
+        obj=json.loads(self.response['choices'][0]['message']['content']);obj.update(changes)
+        return {'choices':[{'message':{'content':json.dumps(obj)}}],'usage':{'prompt_tokens':100,'completion_tokens':50}}
+    def test_banned_phrase_retried_once_then_needs_review(self):
+        lead=self.contact();bad=self.reply(body='I hope this email finds you well. I noticed you provide customs clearance.')
+        with patch('acquisition.campaigns.research',return_value=self.evidence),patch('acquisition.campaigns.generate',return_value=bad) as model:
+            self.assertEqual(campaigns.prepare_campaigns(self.db,self.c),1)
+            self.assertEqual(model.call_count,2)
+            self.assertIn('finds you well',model.call_args_list[1].args[4])
+        row=self.db.execute('SELECT * FROM leads WHERE id=?',(lead,)).fetchone()
+        self.assertEqual(row['batch_eligible'],0);self.assertIn('quality',row['reason'])
+    def test_retry_fixes_draft(self):
+        lead=self.contact();bad=self.reply(specificity=1);good=self.reply(specificity=5)
+        with patch('acquisition.campaigns.research',return_value=self.evidence),patch('acquisition.campaigns.generate',side_effect=[bad,good]):
+            self.assertEqual(campaigns.prepare_campaigns(self.db,self.c),1)
+        row=self.db.execute('SELECT * FROM leads WHERE id=?',(lead,)).fetchone()
+        self.assertEqual(row['batch_eligible'],1);self.assertNotIn('quality',row['reason'])
+    def test_no_retry_without_quota(self):
+        self.contact();self.c.ai_limit=1
+        with patch('acquisition.campaigns.research',return_value=self.evidence),patch('acquisition.campaigns.generate',return_value=self.reply(specificity=1)) as model:
+            self.assertEqual(campaigns.prepare_campaigns(self.db,self.c),1);self.assertEqual(model.call_count,1)
+    def test_quote_match_ignores_case_and_spacing(self):
+        self.contact()
+        with patch('acquisition.campaigns.research',return_value=self.evidence),patch('acquisition.campaigns.generate',return_value=self.reply(evidence_quote='International  freight forwarding')):
+            self.assertEqual(campaigns.prepare_campaigns(self.db,self.c),1)
+    def test_style_saved_and_reopen_db(self):
+        campaigns.campaign_style(self.db,self.cid,'Casual','Hi Sam, saw your Dubai route...')
+        self.db.close();self.db=connect(self.tmp.name+'/v2.db')
+        row=self.db.execute('SELECT instructions,examples FROM campaigns WHERE id=?',(self.cid,)).fetchone()
+        self.assertEqual(tuple(row),('Casual','Hi Sam, saw your Dubai route...'))
+        with self.assertRaises(ValueError):campaigns.campaign_style(self.db,1,'x','y')
